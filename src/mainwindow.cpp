@@ -739,34 +739,28 @@ void MainWindow::addFilesWithConfig(const QStringList &fileNames)
     }
     TaskConfig taskConfig = taskOpt.value();
 
+    const int previousCount = m_taskTableModel->rowCount();
     // Add each file into the table and attach the TaskConfig
     for (const QString &fileName : fileNames) {
-        // Check if this file is already in the model
+#ifdef _WIN32
+        taskConfig.inFname = std::filesystem::path(fileName.toStdWString());
+#else
+        taskConfig.inFname = std::filesystem::path(fileName.toStdString());
+#endif
         bool alreadyExists = false;
         for (int row = 0; row < m_taskTableModel->rowCount(); ++row) {
-            QStandardItem *existingItem = m_taskTableModel->item(row, 0);
-            if (existingItem && existingItem->text() == fileName) {
+            QStandardItem *existingItem = m_taskTableModel->item(row, FILE_NAME_COLUMN);
+            if (existingItem && existingItem->data(Qt::UserRole + 1).value<TaskConfig>().inFname
+                                    == taskConfig.inFname) {
                 alreadyExists = true;
                 break;
             }
         }
-
         if (alreadyExists) {
             continue;
         }
 
-// Set the input file name to the selected file
-#ifdef _WIN32
-        taskConfig.inFname = std::filesystem::path(fileName.toStdWString());
-        QStandardItem *fileNameItem = new QStandardItem(
-            QString::fromStdWString(taskConfig.inFname.filename().wstring()));
-#else
-        taskConfig.inFname = std::filesystem::path(fileName.toStdString());
-        QStandardItem *fileNameItem = new QStandardItem(
-            QString::fromStdString(taskConfig.inFname.filename().string()));
-
-#endif
-
+        QStandardItem *fileNameItem = new QStandardItem(QFileInfo(fileName).fileName());
         // Create items for each column
         QStandardItem *processorItem = new QStandardItem(
             convertProcessorTypeToQString(taskConfig.procCfg.processor_type));
@@ -779,12 +773,13 @@ void MainWindow::addFilesWithConfig(const QStringList &fileNames)
         // Store the TaskConfigs object in the first column's item using a custom role
         fileNameItem->setData(QVariant::fromValue(taskConfig), Qt::UserRole + 1);
 
-        setTaskRowWidgets(m_taskTableModel->rowCount() - 1);
+        setTaskRowWidgets(m_taskTableModel->rowCount() - 1, TaskRowWidgetState{});
     }
 
     // Increase the total number of tasks
     if (m_procStarted) {
-        ui->overallProgressBar->setMaximum(ui->overallProgressBar->maximum() + fileNames.count());
+        const int added = m_taskTableModel->rowCount() - previousCount;
+        ui->overallProgressBar->setMaximum(ui->overallProgressBar->maximum() + added);
     }
 }
 
