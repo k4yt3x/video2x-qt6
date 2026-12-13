@@ -15,6 +15,7 @@
 #endif
 
 #include <libvideo2x/logger_manager.h>
+#include <libvideo2x/resume.h>
 
 #ifdef _WIN32
 bool isVCRuntimeRequirementMet()
@@ -284,14 +285,18 @@ std::optional<QString> generateNewFileName(QString fileName,
     QString outputFilePath = baseFilePath + extension;
     int counter = 1;
 
-    while (QFileInfo::exists(outputFilePath) && counter > 0) {
+    const auto reserved = [](const QString &path) {
+        return QFileInfo::exists(path)
+               || QFileInfo::exists(path + QString::fromUtf8(video2x::resume::ARTIFACT_EXTENSION));
+    };
+    while (reserved(outputFilePath) && counter > 0) {
         video2x::logger()->warn("File '{}' already exists, finding a new name",
                                 outputFilePath.toStdString());
         outputFilePath = baseFilePath + "." + QString::number(counter++) + extension;
         video2x::logger()->warn("Writing output file to '{}'", outputFilePath.toStdString());
     }
 
-    if (!QFileInfo::exists(outputFilePath)) {
+    if (!reserved(outputFilePath)) {
         return outputFilePath;
     }
     return std::nullopt;
