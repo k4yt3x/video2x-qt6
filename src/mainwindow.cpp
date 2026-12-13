@@ -293,7 +293,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
 
 void MainWindow::on_actionExit_triggered()
 {
-    QApplication::quit();
+    close();
 }
 
 void MainWindow::on_actionPreferences_triggered()
@@ -926,6 +926,9 @@ void MainWindow::handleFilesDropped(const QStringList &fileNames)
         QString::fromStdString(info.output_path.extension().string());
 #endif
     addTask(taskConfig);
+    if (m_procStarted) {
+        ui->overallProgressBar->setMaximum(ui->overallProgressBar->maximum() + 1);
+    }
 }
 
 void MainWindow::addTask(const TaskConfig &taskConfig)
@@ -1129,19 +1132,18 @@ void MainWindow::on_resumePushButton_clicked()
 
 void MainWindow::on_abortPushButton_clicked()
 {
-    if (m_procStarted) {
-        if (m_currentTaskProcessor != nullptr) {
-            video2x::VideoProcessor *videoProcessor = m_currentTaskProcessor->getVideoProcessor();
-            {
-                if (videoProcessor != nullptr) {
-                    videoProcessor->abort();
-                    m_procAborted = true;
-                    m_timer.pause();
-                }
-            }
-        }
+    if (!m_procStarted || !m_currentTaskProcessor) {
         return;
     }
+    m_procAborted = true;
+    auto *processor = m_currentTaskProcessor->getVideoProcessor();
+    if (processor->get_state() == video2x::VideoProcessorState::Idle) {
+        // The backend sets Running at startup, overwriting an earlier abort.
+        QTimer::singleShot(10, this, &MainWindow::on_abortPushButton_clicked);
+        return;
+    }
+    processor->abort();
+    m_timer.pause();
 }
 
 void MainWindow::on_videoProcessingFinished(bool retValue, std::filesystem::path inputFilePath)
@@ -1168,7 +1170,15 @@ void MainWindow::on_videoProcessingFinished(bool retValue, std::filesystem::path
         }
     }
 
-    getCurrentEditButton()->setEnabled(true);
+    // Keep interrupted tasks bound to their saved settings. A completed task can run again.
+    auto *item = m_taskTableModel->item(m_currentVideoIndex, FILE_NAME_COLUMN);
+    TaskConfig task = item->data(Qt::UserRole + 1).value<TaskConfig>();
+    if (!retValue || !video2x::resume::is_resume_artifact(task.resumeArtifact)) {
+        task.outFname.clear();
+        task.resumeArtifact.clear();
+        item->setData(QVariant::fromValue(task), Qt::UserRole + 1);
+    }
+    getCurrentEditButton()->setEnabled(task.resumeArtifact.empty());
     getCurrentDeleteButton()->setEnabled(true);
 
     // Update the overall progress bar
@@ -1188,10 +1198,11 @@ void MainWindow::on_videoProcessingFinished(bool retValue, std::filesystem::path
     QObject *senderObj = sender();
     TaskProcessor *worker = qobject_cast<TaskProcessor *>(senderObj);
     if (worker) {
-        worker->thread()->quit();
-        worker->thread()->wait();
-        worker->thread()->deleteLater();
-        worker->deleteLater();
+        m_currentTaskProcessor = nullptr;
+        QThread *thread = worker->thread();
+        thread->quit();
+        thread->wait();
+        thread->deleteLater();
     }
 
     // Remove the finished task from the table
@@ -1303,7 +1314,7 @@ void MainWindow::on_progressUpdate(int totalFrames, int processedFrames, int rec
 void MainWindow::processNextVideo()
 {
     // Check if we have reached the end of the tasks or if the process was aborted
-    if (m_procAborted || m_currentVideoIndex >= m_taskTableModel->rowCount()) {
+    if (m_closePending || m_procAborted || m_currentVideoIndex >= m_taskTableModel->rowCount()) {
         // Video processing ended
         emit processingStopped();
         return;
@@ -1380,6 +1391,7 @@ void MainWindow::processNextVideo()
     taskProcessor->moveToThread(workerThread);
 
     // Connect signals and slots
+    connect(workerThread, &QThread::finished, taskProcessor, &QObject::deleteLater);
     connect(workerThread, &QThread::started, taskProcessor, &TaskProcessor::on_processVideo);
     connect(taskProcessor, &TaskProcessor::on_progressUpdated, this, &MainWindow::on_progressUpdate);
     connect(taskProcessor,

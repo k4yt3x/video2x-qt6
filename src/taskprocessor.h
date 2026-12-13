@@ -20,7 +20,7 @@ public:
     const TaskConfig &getTaskConfigs() const { return m_taskConfigs; }
 
     // Getter for the video processor
-    video2x::VideoProcessor *getVideoProcessor() { return m_videoProcessor.load(); }
+    video2x::VideoProcessor *getVideoProcessor() { return &m_videoProcessor; }
 
 signals:
     void on_progressUpdated(int totalFrames, int processedFrames, int recoveredFrames);
@@ -31,7 +31,7 @@ public slots:
 
 private:
     TaskConfig m_taskConfigs;
-    std::atomic<video2x::VideoProcessor *> m_videoProcessor = nullptr;
+    video2x::VideoProcessor m_videoProcessor;
 };
 
 #endif // TASKPROCESSOR_H
