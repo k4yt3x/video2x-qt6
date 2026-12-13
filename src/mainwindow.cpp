@@ -768,6 +768,10 @@ void MainWindow::handleFilesDropped(const QStringList &fileNames)
     }
     if (resumeArtifacts.isEmpty()) {
         QCollator collator;
+        // The C locale ignores numeric collation.
+        if (collator.locale().language() == QLocale::C) {
+            collator.setLocale(QLocale(QLocale::English));
+        }
         collator.setNumericMode(true);
         collator.setCaseSensitivity(Qt::CaseInsensitive);
         std::sort(mediaFiles.begin(), mediaFiles.end(), [&collator](const QString &left,
