@@ -55,6 +55,10 @@ void FileDropTableView::dropEvent(QDropEvent *event)
         }
 
         QCollator collator;
+        // The C locale ignores numeric collation.
+        if (collator.locale().language() == QLocale::C) {
+            collator.setLocale(QLocale(QLocale::English));
+        }
         collator.setNumericMode(true);
         collator.setCaseSensitivity(Qt::CaseInsensitive);
         std::sort(fileNames.begin(), fileNames.end(), [&collator](const QString &left,
