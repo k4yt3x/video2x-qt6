@@ -62,7 +62,7 @@ private:
     void addFilesWithConfig(const QStringList &fileNames);
     void addTask(const TaskConfig &taskConfig);
     void moveTaskRow(int sourceRow, int destinationRow);
-    void setTaskRowWidgets(int row, const TaskRowWidgetState &state = TaskRowWidgetState());
+    void setTaskRowWidgets(int row, const TaskRowWidgetState &state);
     void addTasks();
     void deleteTasks();
     void clearTasks();

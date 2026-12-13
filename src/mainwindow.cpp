@@ -988,6 +988,7 @@ void MainWindow::addFilesWithConfig(const QStringList &fileNames)
     }
     TaskConfig taskConfig = taskOpt.value();
 
+    const int previousCount = m_taskTableModel->rowCount();
     // Add each file into the table and attach the TaskConfig
     for (const QString &fileName : fileNames) {
 // Set the input file name to the selected file
@@ -1001,7 +1002,8 @@ void MainWindow::addFilesWithConfig(const QStringList &fileNames)
 
     // Increase the total number of tasks
     if (m_procStarted) {
-        ui->overallProgressBar->setMaximum(ui->overallProgressBar->maximum() + fileNames.count());
+        const int added = m_taskTableModel->rowCount() - previousCount;
+        ui->overallProgressBar->setMaximum(ui->overallProgressBar->maximum() + added);
     }
 }
 
