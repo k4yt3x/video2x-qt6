@@ -1,6 +1,8 @@
 #include "taskconfigdialog.h"
 #include "ui_taskconfigdialog.h"
 
+#include <QCoreApplication>
+#include <QFileInfo>
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QPushButton>
@@ -43,6 +45,15 @@ TaskConfigDialog::TaskConfigDialog(QWidget *parent)
     , ui(new Ui::TaskConfigDialog)
 {
     ui->setupUi(this);
+
+    ui->plusScaleComboBox->addItem(QStringLiteral("4×"), 4);
+    const QString prefix = QCoreApplication::applicationDirPath()
+                           + QStringLiteral("/models/realesrgan/realesrgan-plus-x2");
+    if (QFileInfo(prefix + QStringLiteral(".param")).isFile()
+        && QFileInfo(prefix + QStringLiteral(".bin")).isFile()) {
+        ui->plusScaleComboBox->addItem(QStringLiteral("2×"), 2);
+    }
+    updateScalingFactorAndNoiseLevelRange();
 
     // Setup the model and headers for the custom options table
     m_customEncoderOptionsTableModel = new QStandardItemModel(this);
@@ -113,7 +124,6 @@ TaskConfigDialog::TaskConfigDialog(QWidget *parent)
 
                 // Scaling factor
                 ui->scalingFactorLabel->setVisible(index == ESRGAN_MODE || index == CUGAN_MODE);
-                ui->scalingFactorSpinBox->setVisible(index == ESRGAN_MODE || index == CUGAN_MODE);
 
                 // Noise level
                 ui->noiseLevelLabel->setVisible(index == CUGAN_MODE
@@ -238,6 +248,13 @@ void TaskConfigDialog::execErrorMessage(const QString &message)
 
 void TaskConfigDialog::updateScalingFactorAndNoiseLevelRange()
 {
+    const int filter = ui->filterSelectionComboBox->currentIndex();
+    const bool plus = filter == ESRGAN_MODE
+                      && ui->realesrganModelComboBox->currentIndex()
+                             == REALESRGAN_MODEL_REALESRGAN_PLUS;
+    ui->plusScaleComboBox->setVisible(plus);
+    ui->scalingFactorSpinBox->setVisible(!plus && (filter == ESRGAN_MODE || filter == CUGAN_MODE));
+
     if (ui->filterSelectionComboBox->currentIndex() == ESRGAN_MODE) {
         // For Real-ESRGAN, the maximum scaling factor is 4
         ui->scalingFactorSpinBox->setMaximum(4);
@@ -410,7 +427,10 @@ std::optional<TaskConfig> TaskConfigDialog::getTaskConfig()
         }
         case ESRGAN_MODE: { // Real-ESRGAN
             taskConfig.procCfg.processor_type = video2x::processors::ProcessorType::RealESRGAN;
-            taskConfig.procCfg.scaling_factor = ui->scalingFactorSpinBox->value();
+            taskConfig.procCfg.scaling_factor =
+                ui->realesrganModelComboBox->currentIndex() == REALESRGAN_MODEL_REALESRGAN_PLUS
+                    ? ui->plusScaleComboBox->currentData().toInt()
+                    : ui->scalingFactorSpinBox->value();
             video2x::processors::RealESRGANConfig realesrgan_config;
 #ifdef _WIN32
             realesrgan_config.model_name = ui->realesrganModelComboBox->currentText().toStdWString();
@@ -609,7 +629,6 @@ void TaskConfigDialog::setTaskConfig(const TaskConfig &taskConfig)
         }
         case video2x::processors::ProcessorType::RealESRGAN: {
             ui->filterSelectionComboBox->setCurrentIndex(1);
-            ui->scalingFactorSpinBox->setValue(taskConfig.procCfg.scaling_factor);
 
             video2x::processors::RealESRGANConfig realesrganConfig
                 = std::get<video2x::processors::RealESRGANConfig>(taskConfig.procCfg.config);
@@ -619,6 +638,12 @@ void TaskConfigDialog::setTaskConfig(const TaskConfig &taskConfig)
             QString modelName = QString::fromStdString(realesrganConfig.model_name);
 #endif
             ui->realesrganModelComboBox->setCurrentText(modelName);
+            if (ui->realesrganModelComboBox->currentIndex() == REALESRGAN_MODEL_REALESRGAN_PLUS) {
+                const int index = ui->plusScaleComboBox->findData(int(taskConfig.procCfg.scaling_factor));
+                ui->plusScaleComboBox->setCurrentIndex(index < 0 ? 0 : index);
+            } else {
+                ui->scalingFactorSpinBox->setValue(taskConfig.procCfg.scaling_factor);
+            }
             break;
         }
         case video2x::processors::ProcessorType::RealCUGAN: {
