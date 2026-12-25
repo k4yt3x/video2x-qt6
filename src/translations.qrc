@@ -7,5 +7,6 @@
         <file>video2x-qt6_pt_PT.qm</file>
         <file>video2x-qt6_fr_FR.qm</file>
         <file>video2x-qt6_de_DE.qm</file>
+        <file>video2x-qt6_es_419.qm</file>
     </qresource>
 </RCC>
