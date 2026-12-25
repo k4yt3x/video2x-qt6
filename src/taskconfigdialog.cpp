@@ -2,6 +2,8 @@
 #include "ui_taskconfigdialog.h"
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QFileDialog>
 #include <QMessageBox>
@@ -40,6 +42,30 @@ extern "C" {
 #define REALCUGAN_MODEL_PRO 1
 #define REALCUGAN_MODEL_SE 2
 
+namespace {
+// Follow Video2X 6.4's resource lookup order for optional model files.
+bool hasReadableModelFile(const QString &resource)
+{
+    QStringList candidates{resource};
+#ifndef _WIN32
+    const QString appDir = qEnvironmentVariable("APPDIR");
+    if (!appDir.isEmpty()) {
+        candidates << QDir(appDir).filePath(QStringLiteral("usr/share/video2x/") + resource);
+    }
+    candidates << QStringLiteral("/usr/local/share/video2x/") + resource
+               << QStringLiteral("/usr/share/video2x/") + resource;
+#endif
+    candidates << QDir(QCoreApplication::applicationDirPath()).filePath(resource);
+    for (const QString &candidate : candidates) {
+        QFile file(candidate);
+        if (QFileInfo(candidate).isFile() && file.open(QIODevice::ReadOnly)) {
+            return true;
+        }
+    }
+    return false;
+}
+} // namespace
+
 TaskConfigDialog::TaskConfigDialog(QWidget *parent)
     : QDialog(parent)
     , ui(new Ui::TaskConfigDialog)
@@ -47,10 +73,9 @@ TaskConfigDialog::TaskConfigDialog(QWidget *parent)
     ui->setupUi(this);
 
     ui->plusScaleComboBox->addItem(QStringLiteral("4×"), 4);
-    const QString prefix = QCoreApplication::applicationDirPath()
-                           + QStringLiteral("/models/realesrgan/realesrgan-plus-x2");
-    if (QFileInfo(prefix + QStringLiteral(".param")).isFile()
-        && QFileInfo(prefix + QStringLiteral(".bin")).isFile()) {
+    const QString prefix = QStringLiteral("models/realesrgan/realesrgan-plus-x2");
+    if (hasReadableModelFile(prefix + QStringLiteral(".param"))
+        && hasReadableModelFile(prefix + QStringLiteral(".bin"))) {
         ui->plusScaleComboBox->addItem(QStringLiteral("2×"), 2);
     }
     updateScalingFactorAndNoiseLevelRange();
