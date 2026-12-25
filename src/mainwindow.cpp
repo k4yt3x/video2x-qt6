@@ -513,6 +513,9 @@ bool MainWindow::changeLanguage(const QString &locale)
     QString locale_name = locale;
     if (locale == "system") {
         locale_name = QLocale::system().name();
+        if (QLocale::system().language() == QLocale::Spanish) {
+            locale_name = "es_419";
+        }
     }
 
     // Apply the new translator
